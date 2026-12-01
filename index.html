@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>J.A.R.V.I.S. // TACTICAL MOBILE HUD</title>
+<style>
+  :root {
+    --cyan: #00f0ff;
+    --cyan-dim: rgba(0, 240, 255, 0.22);
+    --cyan-glow: rgba(0, 240, 255, 0.65);
+    --amber: #ffae00;
+    --red: #ff3b3b;
+    --bg: #02080d;
+    --panel: rgba(4, 22, 34, 0.78);
+    --font-mono: 'Courier New', Courier, monospace;
+    --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 42%, #062133 0%, var(--bg) 72%);
+    color: var(--cyan);
+    font-family: var(--font-ui);
+    height: 100dvh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  /* Subtle HUD Grid Overlay */
+  body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* TOP TELEMETRY BAR */
+  .top-bar {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--cyan-dim);
+    background: linear-gradient(180deg, rgba(0, 25, 40, 0.85), transparent);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  .sys-title {
+    font-weight: 700;
+    font-size: 13px;
+    text-shadow: 0 0 8px var(--cyan-glow);
+  }
+
+  .telemetry-group {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .pill {
+    border: 1px solid var(--cyan-dim);
+    background: var(--panel);
+    padding: 3px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+  }
+
+  .pill.active {
+    border-color: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan-dim);
+  }
+
+  .pill.warn {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  /* ACTION BANNER */
+  #actionBanner {
+    position: absolute;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120%);
+    z-index: 30;
+    background: rgba(0, 35, 52, 0.95);
+    border: 1px solid var(--cyan);
+    box-shadow: 0 0 18px var(--cyan-glow);
+    padding: 8px 14px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    width: 90%;
+    max-width: 400px;
+    text-align: center;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  #actionBanner.show {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* CENTER STAGE: ARC REACTOR + CAMERA PIP */
+  .center-stage {
+    position: relative;
+    z-index: 5;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .reactor-wrapper {
+    position: relative;
+    width: 230px;
+    height: 230px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .ring-outer {
+    width: 226px;
+    height: 226px;
+    border: 2px dashed var(--cyan-dim);
+    animation: spinCW 28s linear infinite;
+  }
+
+  .ring-mid {
+    width: 186px;
+    height: 186px;
+    border: 3px solid transparent;
+    border-top-color: var(--cyan);
+    border-bottom-color: var(--cyan);
+    box-shadow: 0 0 15px var(--cyan-dim);
+    animation: spinCCW 12s linear infinite;
+  }
+
+  .ring-inner {
+    width: 144px;
+    height: 144px;
+    border: 1px solid var(--cyan);
+    background: radial-gradient(circle, rgba(0, 240, 255, 0.16) 0%, transparent 70%);
+    animation: spinCW 8s linear infinite;
+  }
+
+  .core {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffffff 0%, var(--cyan) 42%, rgba(0, 140, 180, 0.2) 80%, transparent 100%);
+    box-shadow: 0 0 28px var(--cyan), 0 0 60px var(--cyan-glow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s ease-out, box-shadow 0.12s ease;
+  }
+
+  .core-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: #01141f;
+    letter-spacing: 1px;
+  }
+
+  body.listening .ring-mid {
+    border-left-color: var(--amber);
+    border-right-color: var(--amber);
+    animation-duration: 3s;
+  }
+
+  body.speaking .core {
+    box-shadow: 0 0 40px #fff, 0 0 80px var(--cyan);
+  }
+
+  @keyframes spinCW { 100% { transform: rotate(360deg); } }
+  @keyframes spinCCW { 100% { transform: rotate(-360deg); } }
+
+  .status-readout {
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    text-shadow: 0 0 6px var(--cyan-glow);
+  }
+
+  /* GESTURE CAMERA PIP */
+  .gesture-pip {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    width: 96px;
+    height: 128px;
+    border: 1px solid var(--cyan);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #000;
+    box-shadow: 0 0 12px var(--cyan-dim);
+    display: none;
+    z-index: 15;
+  }
+
+  .gesture-pip.active {
+    display: block;
+  }
+
+  .gesture-pip video,
+  .gesture-pip canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+
+  .gesture-badge {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(0, 15, 25, 0.85);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    text-align: center;
+    padding: 2px;
+    color: var(--amber);
+  }
+
+  /* SWIPEABLE HUD DECK (3 PANELS) */
+  .hud-deck {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    padding: 0 12px;
+  }
+
+  .deck-tabs {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .deck-tab {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 10px;
+    border: 1px solid var(--cyan-dim);
+    background: transparent;
+    color: var(--cyan);
+    border-radius: 3px;
+    opacity: 0.6;
+  }
+
+  .deck-tab.active {
+    opacity: 1;
+    border-color: var(--cyan);
+    background: var(--cyan-dim);
+  }
+
+  .panel-card {
+    display: none;
+    background: var(--panel);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 6px;
+    padding: 10px 12px;
+    height: 148px;
+    overflow-y: auto;
+    backdrop-filter: blur(6px);
+  }
+
+  .panel-card.active {
+    display: block;
+  }
+
+  /* Panel 0: Comms Log */
+  .log-entry {
+    font-size: 12px;
+    line-height: 1.4;
+    margin-bottom: 7px;
+    user-select: text;
+  }
+
+  .log-entry.user {
+    color: #9beeff;
+  }
+
+  .log-entry.jarvis {
+    color: #ffffff;
+    border-left: 2px solid var(--cyan);
+    padding-left: 7px;
+  }
+
+  /* Panel 1: IR & Quick Hardware Grid */
+  .ir-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .hw-btn {
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid var(--cyan-dim);
+    color: var(--cyan);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 9px 4px;
+    border-radius: 4px;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .hw-btn:active {
+    background: var(--cyan);
+    color: #001018;
+  }
+
+  /* Panel 2: Gesture & Telemetry Guide */
+  .guide-list {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.55;
+    list-style: none;
+  }
+
+  /* BOTTOM CONTROL BAR */
+  .bottom-controls {
+    position: relative;
+    z-index: 10;
+    padding: 10px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: linear-gradient(0deg, rgba(0, 15, 25, 0.95), transparent);
+  }
+
+  .cmd-input-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .cmd-input {
+    flex: 1;
+    background: rgba(2, 18, 28, 0.9);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 4px;
+    padding: 9px 10px;
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+  }
+
+  .cmd-input:focus {
+    border-color: var(--cyan);
+  }
+
+  .btn-icon {
+    background: rgba(0, 240, 255, 0.12);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    padding: 0 12px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .btn-icon.active {
+    background: var(--cyan);
+    color: #011018;
+  }
+
+  .toolbar-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .toolbar-row .btn-icon {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: 10px;
+  }
+
+  /* SETTINGS DRAWER MODAL */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 6, 12, 0.88);
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-box {
+    width: 100%;
+    max-width: 420px;
+    max-height: 86dvh;
+    overflow-y: auto;
+    background: #041824;
+    border: 1px solid var(--cyan);
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 0 25px var(--cyan-dim);
+  }
+
+  .modal-box h2 {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--cyan-dim);
+    padding-bottom: 6px;
+  }
+
+  .field {
+    margin-bottom: 10px;
+  }
+
+  .field label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    margin-bottom: 4px;
+    color: #8be9fd;
+  }
+
+  .field input,
+  .field select {
+    width: 100%;
+    background: #020c14;
+    border: 1px solid var(--cyan-dim);
+    color: #fff;
+    padding: 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- TOP TELEMETRY -->
+  <div class="top-bar">
+    <div class="sys-title">J.A.R.V.I.S. // MK-VII</div>
+    <div class="telemetry-group">
+      <span id="netStatus" class="pill active">ONLINE</span>
+      <span id="batStatus" class="pill">PWR --%</span>
+      <span id="clockDisplay" class="pill">00:00</span>
+    </div>
+  </div>
+
+  <!-- HARDWARE EXECUTION BANNER -->
+  <div id="actionBanner">SYSTEM READY</div>
+
+  <!-- CENTER ARC REACTOR + CAMERA PIP -->
+  <div class="center-stage">
+    <div class="gesture-pip" id="gesturePip">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="camCanvas"></canvas>
+      <div class="gesture-badge" id="gestureLabel">SCANNING</div>
+    </div>
+
+    <div class="reactor-wrapper" id="reactorBtn" title="Tap to Speak">
+      <div class="ring ring-outer"></div>
+      <div class="ring ring-mid"></div>
+      <div class="ring ring-inner"></div>
+      <div class="core" id="arcCore">
+        <span class="core-label" id="coreText">STANDBY</span>
+      </div>
+    </div>
+
+    <div class="status-readout" id="statusReadout">AWAITING WAKE WORD: "JARVIS"</div>
+  </div>
+
+  <!-- SWIPEABLE HUD DECK -->
+  <div class="hud-deck">
+    <div class="deck-tabs">
+      <button class="deck-tab active" data-tab="0">COMMS LOG</button>
+      <button class="deck-tab" data-tab="1">IR &amp; APPS</button>
+      <button class="deck-tab" data-tab="2">GESTURES</button>
+    </div>
+
+    <!-- PANEL 0: CONVERSATION LOG -->
+    <div class="panel-card active" id="panel-0">
+      <div class="log-entry jarvis">Online and operational, Sir. Tap the core or say "Jarvis" to issue a directive.</div>
+    </div>
+
+    <!-- PANEL 1: DIRECT IR & MACRODROID TRIGGERS -->
+    <div class="panel-card" id="panel-1">
+      <div class="ir-grid">
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'ac',command:'power'})">AC POWER</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'ac',command:'temp_down'})">AC TEMP -</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'ac',command:'temp_up'})">AC TEMP +</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'tv',command:'power'})">TV POWER</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'tv',command:'mute'})">TV MUTE</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'IR_CONTROL',device:'fan',command:'power'})">FAN TOGGLE</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'OPEN_APP',target:'YouTube'})">YOUTUBE</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'OPEN_APP',target:'WhatsApp'})">WHATSAPP</button>
+        <button class="hw-btn" onclick="executeHardwareAction({action:'SYSTEM',setting:'torch',state:'toggle'})">TORCH</button>
+      </div>
+    </div>
+
+    <!-- PANEL 2: AIR GESTURE LEGEND -->
+    <div class="panel-card" id="panel-2">
+      <ul class="guide-list">
+        <li>[OPEN PALM 1.2s] &rarr; Wake JARVIS &amp; Listen</li>
+        <li>[PINCH THUMB+INDEX] &rarr; Confirm / Trigger Torch</li>
+        <li>[SWIPE HAND LEFT] &rarr; Next HUD Panel</li>
+        <li>[SWIPE HAND RIGHT] &rarr; Previous HUD Panel</li>
+        <li style="color:var(--amber);margin-top:4px;">Tip: Enable MacroDroid local HTTP server on port 8080 for IR &amp; app intents.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- BOTTOM COMMAND & TOOLBAR -->
+  <div class="bottom-controls">
+    <div class="cmd-input-row">
+      <input type="text" id="textCmdInput" class="cmd-input" placeholder="Enter tactical command..." />
+      <button class="btn-icon" id="sendCmdBtn">EXEC</button>
+    </div>
+    <div class="toolbar-row">
+      <button class="btn-icon" id="toggleMicBtn">MIC: OFF</button>
+      <button class="btn-icon" id="toggleGestureBtn">AIR GESTURE: OFF</button>
+      <button class="btn-icon" id="openSettingsBtn">CONFIG</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS DRAWER -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-box">
+      <h2>// SYSTEM CONFIGURATION</h2>
+      <div class="field">
+        <label>AI PROVIDER</label>
+        <select id="cfgProvider">
+          <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+          <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+          <option value="openai">OpenAI (gpt-4o-mini)</option>
+          <option value="offline">Offline Local Command Parser Only</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>API KEY (Stored Locally on Device)</label>
+        <input type="password" id="cfgApiKey" placeholder="Paste API key here..." />
+      </div>
+      <div class="field">
+        <label>WAKE WORD</label>
+        <input type="text" id="cfgWakeWord" value="jarvis" />
+      </div>
+      <div class="field">
+        <label>MACRODROID WEBHOOK BASE URL</label>
+        <input type="text" id="cfgWebhookBase" value="http://localhost:8080" />
+      </div>
+      <div class="field">
+        <label>CUSTOM IR / ACTION ROUTE SUFFIX (Optional)</label>
+        <input type="text" id="cfgCustomPath" value="/jarvis" />
+      </div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button class="btn-icon active" style="flex:1; padding:10px;" id="saveSettingsBtn">SAVE &amp; REBOOT CORE</button>
+        <button class="btn-icon" style="padding:10px;" id="closeSettingsBtn">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+  import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
+
+  /* =========================================================
+     1. STATE & CONFIGURATION
+  ========================================================= */
+  const DEFAULT_CONFIG = {
+    provider: "gemini",
+    apiKey: "",
+    wakeWord: "jarvis",
+    webhookBase: "http://localhost:8080",
+    customPath: "/jarvis"
+  };
+
+  let config = { ...DEFAULT_CONFIG, ...JSON.parse(localStorage.getItem("jarvis_cfg") || "{}") };
+  let currentTab = 0;
+  let micEnabled = false;
+  let awakeForCommand = false;
+  let recognition = null;
+  let audioCtx = null;
+  let analyser = null;
+  let gestureRunning = false;
+  let handLandmarker = null;
+  let lastWristX = null;
+  let lastSwipeTime = 0;
+  let palmHoldStart = 0;
+  let lastPinchTime = 0;
+
+  const SYSTEM_PROMPT = `You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), Tony Stark's personal AI tactical assistant.
+- Address the user as "Sir".
+- Tone: Calm, crisp, British-refined, subtly witty, hyper-efficient.
+- Never say "As an AI" or "Sure!". Keep spoken replies concise (1-2 sentences).
+- Whenever the user asks to open an app, set an alarm, control an IR appliance (AC, TV, Fan), toggle phone settings, or fetch news, append a single-line JSON command block at the very end of your response.
+Supported JSON schemas:
+{"action":"OPEN_APP","target":"<AppName>"}
+{"action":"SET_ALARM","time":"HH:MM","label":"<Label>"}
+{"action":"IR_CONTROL","device":"<ac|tv|fan>","command":"<power|temp_up|temp_down|mute>","value":"<optional>"}
+{"action":"SYSTEM","setting":"<wifi|bluetooth|torch|volume>","state":"<on|off|toggle>"}
+{"action":"FETCH_BRIEFING","topic":"<headlines|weather|sports>"}`;
+
+  /* =========================================================
+     2. UI & TELEMETRY HELPERS
+  ========================================================= */
+  const statusEl = document.getElementById("statusReadout");
+  const coreTextEl = document.getElementById("coreText");
+  const coreEl = document.getElementById("arcCore");
+  const logPanel = document.getElementById("panel-0");
+  const bannerEl = document.getElementById("actionBanner");
+
+  function setStatus(status, coreLabel = "ACTIVE") {
+    statusEl.textContent = status;
+    coreTextEl.textContent = coreLabel;
+  }
+
+  function showBanner(msg) {
+    bannerEl.textContent = msg;
+    bannerEl.classList.add("show");
+    clearTimeout(bannerEl._t);
+    bannerEl._t = setTimeout(() => bannerEl.classList.remove("show"), 3200);
+  }
+
+  function appendLog(role, text) {
+    const div = document.createElement("div");
+    div.className = `log-entry ${role}`;
+    div.textContent = role === "user" ? `> ${text}` : text;
+    logPanel.appendChild(div);
+    logPanel.scrollTop = logPanel.scrollHeight;
+  }
+
+  function switchTab(idx) {
+    currentTab = (idx + 3) % 3;
+    document.querySelectorAll(".deck-tab").forEach((t, i) => t.classList.toggle("active", i === currentTab));
+    document.querySelectorAll(".panel-card").forEach((p, i) => p.classList.toggle("active", i === currentTab));
+  }
+
+  document.querySelectorAll(".deck-tab").forEach(btn => {
+    btn.addEventListener("click", () => switchTab(Number(btn.dataset.tab)));
+  });
+
+  // Clock & Network
+  function updateTelemetry() {
+    const now = new Date();
+    document.getElementById("clockDisplay").textContent =
+      now.toTimeString().slice(0, 5);
+    const netEl = document.getElementById("netStatus");
+    netEl.textContent = navigator.onLine ? "ONLINE" : "OFFLINE";
+    netEl.className = navigator.onLine ? "pill active" : "pill warn";
+  }
+  setInterval(updateTelemetry, 5000);
+  updateTelemetry();
+
+  // Battery API
+  if (navigator.getBattery) {
+    navigator.getBattery().then(bat => {
+      const updateBat = () => {
+        document.getElementById("batStatus").textContent =
+          `PWR ${Math.round(bat.level * 100)}%${bat.charging ? "+" : ""}`;
+      };
+      updateBat();
+      bat.addEventListener("levelchange", updateBat);
+      bat.addEventListener("chargingchange", updateBat);
+    });
+  }
+
+  /* =========================================================
+     3. BRITISH TEXT-TO-SPEECH & CORE PULSE
+  ========================================================= */
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const ukVoice = voices.find(v => v.lang.includes("en-GB") && v.name.toLowerCase().includes("male"))
+                 || voices.find(v => v.lang.includes("en-GB"))
+                 || voices[0];
+    if (ukVoice) utter.voice = ukVoice;
+    utter.pitch = 0.92;
+    utter.rate = 1.04;
+
+    utter.onstart = () => {
+      document.body.classList.add("speaking");
+      setStatus("TRANSMITTING VOCAL RESPONSE", "SPEAKING");
+    };
+    utter.onend = () => {
+      document.body.classList.remove("speaking");
+      setStatus(micEnabled ? `LISTENING FOR "${config.wakeWord.toUpperCase()}"` : "STANDBY", micEnabled ? "LISTEN" : "STANDBY");
+    };
+    window.speechSynthesis.speak(utter);
+  }
+
+  /* =========================================================
+     4. ANDROID INTENT & MACRODROID WEBHOOK BRIDGE
+  ========================================================= */
+  const APP_PACKAGES = {
+    youtube: "com.google.android.youtube",
+    whatsapp: "com.whatsapp",
+    chrome: "com.android.chrome",
+    camera: "com.android.camera",
+    settings: "com.android.settings",
+    instagram: "com.instagram.android",
+    spotify: "com.spotify.music",
+    remote: "com.duokan.phone.remotecontroller"
+  };
+
+  window.executeHardwareAction = async function(cmd) {
+    if (!cmd || !cmd.action) return;
+    const label = `${cmd.action}: ${cmd.target || cmd.device || cmd.setting || cmd.time || cmd.topic || ""}`;
+    showBanner(`EXECUTING // ${label.toUpperCase()}`);
+
+    // 1. Fire MacroDroid HTTP Webhook (e.g., http://localhost:8080/jarvis?action=IR_CONTROL&device=ac&command=power)
+    const params = new URLSearchParams(cmd).toString();
+    const webhookUrl = `${config.webhookBase.replace(/\/$/, "")}${config.customPath}?${params}`;
+    fetch(webhookUrl, { mode: "no-cors" }).catch(() => {});
+
+    // 2. Native Android Intent Fallbacks for WebView / APK
+    if (cmd.action === "OPEN_APP" && cmd.target) {
+      const key = cmd.target.toLowerCase().trim();
+      const pkg = APP_PACKAGES[key];
+      if (pkg) {
+        window.location.href = `intent://#Intent;package=${pkg};end`;
+      }
+    } else if (cmd.action === "SET_ALARM" && cmd.time) {
+      const [h, m] = cmd.time.split(":").map(Number);
+      if (!isNaN(h) && !isNaN(m)) {
+        window.location.href = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(cmd.label || "JARVIS")};end`;
+      }
+    } else if (cmd.action === "FETCH_BRIEFING") {
+      const q = encodeURIComponent(cmd.topic || "latest news today");
+      window.open(`https://news.google.com/search?q=${q}`, "_blank");
+    }
+  };
+
+  /* =========================================================
+     5. AI BRAIN + OFFLINE FALLBACK PARSER
+  ========================================================= */
+  function offlineFallback(text) {
+    const t = text.toLowerCase();
+    if (t.includes("ac") && (t.includes("on") || t.includes("off") || t.includes("turn"))) {
+      return `Engaging the air conditioning infrared sequence now, Sir.\n{"action":"IR_CONTROL","device":"ac","command":"power"}`;
+    }
+    if (t.includes("tv") && (t.includes("on") || t.includes("off"))) {
+      return `Transmitting power toggle to the television, Sir.\n{"action":"IR_CONTROL","device":"tv","command":"power"}`;
+    }
+    if (t.includes("open ")) {
+      const app = t.split("open ")[1].replace(/[^a-z0-9 ]/gi, "").trim();
+      return `Launching ${app} immediately, Sir.\n{"action":"OPEN_APP","target":"${app}"}`;
+    }
+    if (t.includes("alarm")) {
+      const match = t.match(/(\d{1,2})[:.](\d{2})/);
+      const time = match ? `${match[1].padStart(2, "0")}:${match[2]}` : "07:00";
+      return `Alarm calibrated for ${time} hours, Sir.\n{"action":"SET_ALARM","time":"${time}","label":"JARVIS"}`;
+    }
+    if (t.includes("torch") || t.includes("flashlight")) {
+      return `Toggling optical torch module, Sir.\n{"action":"SYSTEM","setting":"torch","state":"toggle"}`;
+    }
+    if (t.includes("news") || t.includes("headlines")) {
+      return `Pulling live global intelligence feeds for you, Sir.\n{"action":"FETCH_BRIEFING","topic":"headlines"}`;
+    }
+    return `All telemetry systems nominal, Sir. Add an API key in CONFIG for full conversational intelligence.`;
+  }
+
+  async function queryJarvisBrain(userText) {
+    setStatus("PROCESSING DIRECTIVE...", "THINKING");
+    let rawReply = "";
+
+    if (!config.apiKey || config.provider === "offline") {
+      rawReply = offlineFallback(userText);
+    } else {
+      try {
+        if (config.provider === "gemini") {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(config.apiKey)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+              contents: [{ role: "user", parts: [{ text: userText }] }]
+            })
+          });
+          const data = await res.json();
+          rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || offlineFallback(userText);
+        } else {
+          const endpoint = config.provider === "groq"
+            ? "https://api.groq.com/openai/v1/chat/completions"
+            : "https://api.openai.com/v1/chat/completions";
+          const model = config.provider === "groq" ? "llama-3.3-70b-versatile" : "gpt-4o-mini";
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${config.apiKey}`
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: SYSTEM_PROMPT },
+                { role: "user", content: userText }
+              ]
+            })
+          });
+          const data = await res.json();
+          rawReply = data?.choices?.[0]?.message?.content || offlineFallback(userText);
+        }
+      } catch (err) {
+        rawReply = offlineFallback(userText);
+      }
+    }
+
+    // Extract JSON action block if present
+    const jsonMatch = rawReply.match(/\{[\s\S]*"action"[\s\S]*\}/);
+    let cleanSpeech = rawReply;
+    if (jsonMatch) {
+      cleanSpeech = rawReply.replace(jsonMatch[0], "").trim();
+      try {
+        const actionObj = JSON.parse(jsonMatch[0]);
+        executeHardwareAction(actionObj);
+      } catch (e) {}
+    }
+
+    appendLog("jarvis", cleanSpeech);
+    speak(cleanSpeech);
+  }
+
+  function handleUserCommand(text) {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    appendLog("user", cleaned);
+    queryJarvisBrain(cleaned);
+  }
+
+  /* =========================================================
+     6. VOICE WAKE-WORD ENGINE + AUDIO VISUALIZER
+  ========================================================= */
+  async function startAudioVisualizer() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const dataArr = new Uint8Array(analyser.frequencyBinCount);
+
+      function pulseLoop() {
+        if (!micEnabled) {
+          coreEl.style.transform = "scale(1)";
+          return;
+        }
+        analyser.getByteFrequencyData(dataArr);
+        const avg = dataArr.reduce((a, b) => a + b, 0) / dataArr.length;
+        const scale = 1 + Math.min(avg / 180, 0.35);
+        coreEl.style.transform = `scale(${scale.toFixed(3)})`;
+        requestAnimationFrame(pulseLoop);
+      }
+      pulseLoop();
+    } catch (e) {}
+  }
+
+  function toggleVoiceEngine(forceState) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showBanner("SPEECH API NOT SUPPORTED IN THIS WEBVIEW");
+      return;
+    }
+
+    micEnabled = typeof forceState === "boolean" ? forceState : !micEnabled;
+    const micBtn = document.getElementById("toggleMicBtn");
+    micBtn.textContent = micEnabled ? "MIC: ON" : "MIC: OFF";
+    micBtn.classList.toggle("active", micEnabled);
+
+    if (!micEnabled) {
+      document.body.classList.remove("listening");
+      setStatus("STANDBY", "STANDBY");
+      if (recognition) recognition.stop();
+      return;
+    }
+
+    startAudioVisualizer();
+    recognition = new SpeechRec();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = "en-US";
+
+    recognition.onstart = () => {
+      document.body.classList.add("listening");
+      setStatus(`LISTENING FOR "${config.wakeWord.toUpperCase()}"`, "LISTEN");
+    };
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[event.results.length - 1][0].transcript.trim();
+      const lower = transcript.toLowerCase();
+      const wake = config.wakeWord.toLowerCase();
+
+      if (awakeForCommand) {
+        awakeForCommand = false;
+        handleUserCommand(transcript);
+      } else if (lower.includes(wake)) {
+        const afterWake = lower.split(wake).pop().trim();
+        if (afterWake.length > 2) {
+          handleUserCommand(afterWake);
+        } else {
+          awakeForCommand = true;
+          speak("At your service, Sir.");
+          setStatus("AWAITING DIRECTIVE...", "READY");
+        }
+      }
+    };
+
+    recognition.onend = () => {
+      if (micEnabled) {
+        try { recognition.start(); } catch (e) {}
+      }
+    };
+
+    recognition.start();
+  }
+
+  /* =========================================================
+     7. MEDIAPIPE HAND AIR GESTURES (PALM, PINCH, SWIPE)
+  ========================================================= */
+  async function initHandLandmarker() {
+    if (handLandmarker) return handLandmarker;
+    setStatus("LOADING OPTICAL NEURAL MODEL...", "BOOT");
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+    );
+    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      numHands: 1
+    });
+    return handLandmarker;
+  }
+
+  async function toggleAirGestures() {
+    const btn = document.getElementById("toggleGestureBtn");
+    const pip = document.getElementById("gesturePip");
+    const video = document.getElementById("camVideo");
+    const canvas = document.getElementById("camCanvas");
+    const ctx = canvas.getContext("2d");
+    const badge = document.getElementById("gestureLabel");
+
+    gestureRunning = !gestureRunning;
+    btn.textContent = gestureRunning ? "AIR GESTURE: ON" : "AIR GESTURE: OFF";
+    btn.classList.toggle("active", gestureRunning);
+    pip.classList.toggle("active", gestureRunning);
+
+    if (!gestureRunning) {
+      if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+      setStatus("OPTICAL TRACKING OFFLINE", "STANDBY");
+      return;
+    }
+
+    try {
+      await initHandLandmarker();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: 240, height: 320 }
+      });
+      video.srcObject = stream;
+      await video.play();
+      canvas.width = video.videoWidth || 240;
+      canvas.height = video.videoHeight || 320;
+      setStatus("AIR GESTURES ONLINE", "OPTICS");
+
+      let lastVideoTime = -1;
+      function detectLoop() {
+        if (!gestureRunning) return;
+        if (video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          const res = handLandmarker.detectForVideo(video, performance.now());
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          if (res.landmarks && res.landmarks.length > 0) {
+            const lm = res.landmarks[0];
+            // Draw cyan skeleton dots
+            ctx.fillStyle = "#00f0ff";
+            for (const pt of lm) {
+              ctx.beginPath();
+              ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            const now = Date.now();
+            const wrist = lm[0];
+            const thumbTip = lm[4];
+            const indexTip = lm[8];
+            const middleTip = lm[12];
+            const ringTip = lm[16];
+            const pinkyTip = lm[20];
+
+            // 1. Pinch detection (Thumb tip close to Index tip)
+            const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+            if (pinchDist < 0.055 && now - lastPinchTime > 1500) {
+              lastPinchTime = now;
+              badge.textContent = "PINCH // EXEC";
+              executeHardwareAction({ action: "SYSTEM", setting: "torch", state: "toggle" });
+            }
+
+            // 2. Open Palm hold (All 4 fingertips above PIP joints)
+            const openPalm = indexTip.y < lm[6].y && middleTip.y < lm[10].y && ringTip.y < lm[14].y && pinkyTip.y < lm[18].y;
+            if (openPalm) {
+              if (!palmHoldStart) palmHoldStart = now;
+              if (now - palmHoldStart > 1200) {
+                palmHoldStart = 0;
+                badge.textContent = "PALM // WAKE";
+                awakeForCommand = true;
+                if (!micEnabled) toggleVoiceEngine(true);
+                speak("Yes, Sir?");
+              }
+            } else {
+              palmHoldStart = 0;
+            }
+
+            // 3. Horizontal Swipe detection (Mirrored front cam X axis)
+            if (lastWristX !== null && now - lastSwipeTime > 900) {
+              const dx = wrist.x - lastWristX;
+              if (dx > 0.16) {
+                lastSwipeTime = now;
+                badge.textContent = "SWIPE LEFT";
+                switchTab(currentTab + 1);
+              } else if (dx < -0.16) {
+                lastSwipeTime = now;
+                badge.textContent = "SWIPE RIGHT";
+                switchTab(currentTab - 1);
+              }
+            }
+            lastWristX = wrist.x;
+          } else {
+            lastWristX = null;
+            badge.textContent = "SCANNING";
+          }
+        }
+        requestAnimationFrame(detectLoop);
+      }
+      detectLoop();
+    } catch (err) {
+      showBanner("CAMERA PERMISSION DENIED IN WEBVIEW");
+      gestureRunning = false;
+      btn.classList.remove("active");
+      pip.classList.remove("active");
+    }
+  }
+
+  /* =========================================================
+     8. EVENT WIRING & SETTINGS MODAL
+  ========================================================= */
+  document.getElementById("reactorBtn").addEventListener("click", () => {
+    awakeForCommand = true;
+    if (!micEnabled) toggleVoiceEngine(true);
+    speak("Listening, Sir.");
+  });
+
+  document.getElementById("toggleMicBtn").addEventListener("click", () => toggleVoiceEngine());
+  document.getElementById("toggleGestureBtn").addEventListener("click", () => toggleAirGestures());
+
+  document.getElementById("sendCmdBtn").addEventListener("click", () => {
+    const inp = document.getElementById("textCmdInput");
+    handleUserCommand(inp.value);
+    inp.value = "";
+  });
+
+  document.getElementById("textCmdInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("sendCmdBtn").click();
+  });
+
+  // Settings Drawer
+  const modal = document.getElementById("settingsModal");
+  document.getElementById("openSettingsBtn").addEventListener("click", () => {
+    document.getElementById("cfgProvider").value = config.provider;
+    document.getElementById("cfgApiKey").value = config.apiKey;
+    document.getElementById("cfgWakeWord").value = config.wakeWord;
+    document.getElementById("cfgWebhookBase").value = config.webhookBase;
+    document.getElementById("cfgCustomPath").value = config.customPath;
+    modal.classList.add("open");
+  });
+
+  document.getElementById("closeSettingsBtn").addEventListener("click", () => modal.classList.remove("open"));
+
+  document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+    config = {
+      provider: document.getElementById("cfgProvider").value,
+      apiKey: document.getElementById("cfgApiKey").value.trim(),
+      wakeWord: document.getElementById("cfgWakeWord").value.trim() || "jarvis",
+      webhookBase: document.getElementById("cfgWebhookBase").value.trim() || "http://localhost:8080",
+      customPath: document.getElementById("cfgCustomPath").value.trim() || "/jarvis"
+    };
+    localStorage.setItem("jarvis_cfg", JSON.stringify(config));
+    modal.classList.remove("open");
+    showBanner("CONFIGURATION SAVED");
+    speak("System parameters updated, Sir.");
+  });
+</script>
+</body>
+</html>
